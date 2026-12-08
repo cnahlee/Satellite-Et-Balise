@@ -3,6 +3,7 @@ package data;
 import java.util.Objects;
 
 /** Periodic horizontal strip [0, largeur), with water depth in [0, profondeurMax]. */
+//basically the domain of the ocean (a depth of 150 meters is not allowed when domain is 100
 public final class Domaine {
     private final double largeur;
     private final double profondeurMax;
@@ -19,6 +20,7 @@ public final class Domaine {
     public double getLargeur() { return largeur; }
     public double getProfondeurMax() { return profondeurMax; }
 
+    //checks that a position is valid int his domain
     public void verifierPosition(Position position) {
         Objects.requireNonNull(position, "position");
         if (position.getX() < 0 || position.getX() >= largeur

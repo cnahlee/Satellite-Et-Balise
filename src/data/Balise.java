@@ -16,12 +16,21 @@ public final class Balise {
     private final int dureeCollecte;
     private final int dureeTransmission;
     private final double vitesseRemontee;
+    private final List<Instrument> instruments;
+    private final MemoireBalise memoire;
     private int pasCollecte;
     private int pasTransmission;
     private Satellite satellite;
 
     public Balise(String id, Position position, Deplacement deplacement,
                   int dureeCollecte, int dureeTransmission, double vitesseRemontee) {
+        this(id, position, deplacement, dureeCollecte, dureeTransmission, vitesseRemontee,
+                List.of(), 1);
+    }
+
+    public Balise(String id, Position position, Deplacement deplacement,
+                  int dureeCollecte, int dureeTransmission, double vitesseRemontee,
+                  List<Instrument> instruments, int capaciteMemoire) {
         if (id == null || id.isBlank() || dureeCollecte <= 0 || dureeTransmission <= 0
                 || !Double.isFinite(vitesseRemontee) || vitesseRemontee <= 0) {
             throw new IllegalArgumentException("Parametres de la balise invalides");
@@ -33,6 +42,8 @@ public final class Balise {
         this.dureeCollecte = dureeCollecte;
         this.dureeTransmission = dureeTransmission;
         this.vitesseRemontee = vitesseRemontee;
+        this.instruments = List.copyOf(instruments);
+        this.memoire = new MemoireBalise(capaciteMemoire);
     }
 
     public String getId() { return id; }
@@ -41,6 +52,8 @@ public final class Balise {
     public Deplacement getDeplacement() { return deplacement; }
     public int getPasCollecte() { return pasCollecte; }
     public int getPasTransmission() { return pasTransmission; }
+    public List<Instrument> getInstruments() { return instruments; }
+    public MemoireBalise getMemoire() { return memoire; }
     /** Null outside TRANSMISSION. */
     public Satellite getSatellite() { return satellite; }
 
@@ -51,15 +64,10 @@ public final class Balise {
         pasExploration = 0;
     }
 
-    void avancer(Domaine domaine) {
+    void avancer(Domaine domaine, long numeroPas) {
         switch (etat) {
             case COLLECTE:
-                Position suivante = deplacement.calculerPosition(origineExploration, pasExploration + 1, domaine);
-                domaine.verifierPosition(suivante);
-                position = suivante;
-                pasExploration++;
-                pasCollecte++;
-                if (pasCollecte >= dureeCollecte) etat = EtatBalise.REMONTEE;
+                collecter(domaine, numeroPas);
                 break;
             case REMONTEE:
                 // Ascent is independent from the chosen exploration movement.
@@ -85,6 +93,25 @@ public final class Balise {
                 }
                 break;
         }
+    }
+
+    /** Déplace la balise puis remplit les places restantes dans l'ordre des instruments. */
+    private void collecter(Domaine domaine, long numeroPas) {
+        if (memoire.estPleine()) {
+            etat = EtatBalise.REMONTEE;
+            return;
+        }
+
+        Position suivante = deplacement.calculerPosition(origineExploration, pasExploration + 1, domaine);
+        domaine.verifierPosition(suivante);
+        position = suivante;
+        pasExploration++;
+        pasCollecte++;
+        for (Instrument instrument : instruments) {
+            if (memoire.estPleine()) break;
+            memoire.ajouter(instrument.mesurer(position, numeroPas));
+        }
+        if (memoire.estPleine() || pasCollecte >= dureeCollecte) etat = EtatBalise.REMONTEE;
     }
 
     void chercherSatellite(List<Satellite> satellites, Domaine domaine) {

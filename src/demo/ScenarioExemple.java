@@ -3,6 +3,8 @@ package demo;
 import java.util.List;
 
 import data.Balise;
+import data.CapteurSalinite;
+import data.CapteurTemperature;
 import data.Domaine;
 import data.Position;
 import data.Satellite;
@@ -19,8 +21,10 @@ public final class ScenarioExemple {
     /** Fresh entities for each run: metres, m/s and one-second collection/transmission steps. */
     public static Simulation creerSimulation() {
         return new Simulation(new Domaine(1000, 100), List.of(
-                new Balise("BAL-H", new Position(140, 28), new DeplacementHorizontal(6), 8, 4, 14),
-                new Balise("BAL-V", new Position(380, 48), new DeplacementVertical(3), 6, 5, 18),
+                new Balise("BAL-H", new Position(140, 28), new DeplacementHorizontal(6), 8, 4, 14,
+                        List.of(new CapteurTemperature("TEMP-H"), new CapteurSalinite("SAL-H")), 11),
+                new Balise("BAL-V", new Position(380, 48), new DeplacementVertical(3), 6, 5, 18,
+                        List.of(new CapteurTemperature("TEMP-V")), 12),
                 new Balise("BAL-F", new Position(620, 72), new DeplacementStationnaire(), 4, 4, 24),
                 new Balise("BAL-S", new Position(860, 55), new DeplacementSinusoidal(6, 12, 10), 3, 5, 18)),
                 List.of(

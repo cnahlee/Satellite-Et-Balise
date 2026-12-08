@@ -7,6 +7,7 @@ import java.util.Locale;
 import data.Balise;
 import data.Domaine;
 import data.EtatBalise;
+import data.Mesure;
 import data.Position;
 import data.Satellite;
 import data.Simulation;
@@ -74,6 +75,17 @@ public final class SimulationDemo {
                     balise.getEtat(), balise.getDeplacement().getClass().getSimpleName(),
                     balise.getSatellite() == null ? "" : " -> " + balise.getSatellite().getId()
                             + " (pas transmis=" + balise.getPasTransmission() + ")");
+            if (!balise.getInstruments().isEmpty()) {
+                var memoire = balise.getMemoire();
+                System.out.printf("    Mémoire : %d/%d mesure(s)%n",
+                        memoire.getNombreMesures(), memoire.getCapacite());
+                for (Mesure mesure : memoire.getMesures()) {
+                    if (mesure.numeroPas() == simulation.getNumeroPas()) {
+                        System.out.printf(Locale.ROOT, "      %s | %s : %.2f %s%n",
+                                mesure.instrumentId(), mesure.type(), mesure.valeur(), mesure.unite());
+                    }
+                }
+            }
         }
     }
 }

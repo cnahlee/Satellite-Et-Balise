@@ -32,6 +32,7 @@ public final class SimulationPanel extends NiSpace {
     private static final Color LINK = new Color(92, 240, 205);
     private final Simulation simulation;
     private final NiEllipse earth = new NiEllipse();
+    //calling satellite and balise
     private final Map<Satellite, NiEllipse> satellites = new LinkedHashMap<>();
     private final Map<Balise, NiEllipse> balises = new LinkedHashMap<>();
 

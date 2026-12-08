@@ -43,10 +43,11 @@ public final class Simulation {
             if (balise.getEtat() == EtatBalise.ATTENTE) dejaEnAttente.add(balise);
         }
         for (Satellite satellite : satellites) satellite.avancer(domaine);
-        for (Balise balise : balises) balise.avancer(domaine);
+        long prochainPas = numeroPas + 1;
+        for (Balise balise : balises) balise.avancer(domaine, prochainPas);
         // All releases happen before assignments. List order breaks ties deterministically.
         // Newly surfaced/disconnected balises remain visibly ATTENTE until the next step.
         for (Balise balise : dejaEnAttente) balise.chercherSatellite(satellites, domaine);
-        numeroPas++;
+        numeroPas = prochainPas;
     }
 }
