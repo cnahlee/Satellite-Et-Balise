@@ -7,6 +7,8 @@ import data.Deplacement.Deplacement;
 
 /** Enum-based state machine; exploration is delegated to an interchangeable Strategy. */
 public final class Balise {
+    public record BilanTransmission(String satelliteId, int nombreMesures, long numeroPas) { }
+
     private final String id;
     private Position position;
     private EtatBalise etat = EtatBalise.COLLECTE;
@@ -21,6 +23,7 @@ public final class Balise {
     private int pasCollecte;
     private int pasTransmission;
     private Satellite satellite;
+    private BilanTransmission derniereTransmission;
 
     public Balise(String id, Position position, Deplacement deplacement,
                   int dureeCollecte, int dureeTransmission, double vitesseRemontee) {
@@ -52,6 +55,8 @@ public final class Balise {
     public Deplacement getDeplacement() { return deplacement; }
     public int getPasCollecte() { return pasCollecte; }
     public int getPasTransmission() { return pasTransmission; }
+    public int getDureeTransmission() { return dureeTransmission; }
+    public BilanTransmission getDerniereTransmission() { return derniereTransmission; }
     public List<Instrument> getInstruments() { return instruments; }
     public MemoireBalise getMemoire() { return memoire; }
     /** Null outside TRANSMISSION. */
@@ -84,6 +89,7 @@ public final class Balise {
                 } else {
                     pasTransmission++;
                     if (pasTransmission >= dureeTransmission) {
+                        transmettreMesures(numeroPas);
                         terminerConnexion();
                         etat = EtatBalise.COLLECTE;
                         pasCollecte = 0;
@@ -93,6 +99,15 @@ public final class Balise {
                 }
                 break;
         }
+    }
+
+    /** Le lot est conservé par le satellite avant de libérer la mémoire de la balise. */
+    private void transmettreMesures(long numeroPas) {
+        int nombreMesures = memoire.getNombreMesures();
+        if (nombreMesures == 0) return;
+        satellite.recevoir(this, memoire.getMesures());
+        memoire.vider();
+        derniereTransmission = new BilanTransmission(satellite.getId(), nombreMesures, numeroPas);
     }
 
     /** Déplace la balise puis remplit les places restantes dans l'ordre des instruments. */

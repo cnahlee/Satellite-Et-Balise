@@ -12,39 +12,64 @@ import javax.swing.JPanel;
 
 import data.Simulation;
 
-/** The single application window, using the same Simulation as its panel and timer. */
+/** The window, scene, inspector and timer all use the same simulation model. */
 public final class SimulationWindow extends JFrame {
     private static final long serialVersionUID = 1L;
     private final Simulation simulation;
     private final SimulationPanel scene;
+    private final BaliseInspector inspecteur;
     private final SimulationAnimation animation;
-    private final JButton startButton = new JButton("Start");
-    private final JButton pauseButton = new JButton("Pause");
-    private final JButton stepButton = new JButton("Next step");
-    private final JLabel simulationTime = new JLabel();
+    private final JButton startButton = Theme.bouton("Démarrer", true);
+    private final JButton pauseButton = Theme.bouton("Pause", false);
+    private final JButton stepButton = Theme.bouton("Pas suivant", false);
+    private final JLabel simulationTime = Theme.texte("", 14, Theme.ACCENT, true);
 
     public SimulationWindow(Simulation simulation) {
         super("Satellites et balises");
         this.simulation = simulation;
         scene = new SimulationPanel(simulation);
+        scene.setPreferredSize(new Dimension(790, 560));
+        inspecteur = new BaliseInspector(simulation.getBalises(), scene::selectionner);
+        scene.onSelection(inspecteur::selectionner);
         animation = new SimulationAnimation(simulation, this::refresh);
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
 
-        JLabel heading = new JLabel("Satellites et balises | Schematic orbits | Positions in metres");
-        heading.setBorder(BorderFactory.createEmptyBorder(12, 16, 12, 16));
-        add(heading, BorderLayout.NORTH);
-        add(scene, BorderLayout.CENTER);
+        JPanel contenu = new JPanel(new BorderLayout(0, 12));
+        contenu.setBackground(Theme.FOND);
+        contenu.setBorder(BorderFactory.createEmptyBorder(14, 16, 14, 16));
+        setContentPane(contenu);
 
-        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 10));
+        JPanel entete = new JPanel(new BorderLayout(8, 3));
+        entete.setOpaque(false);
+        entete.add(Theme.texte("Satellites et balises", 28, Theme.TEXTE, true), BorderLayout.NORTH);
+        entete.add(Theme.texte(simulation.getSatellites().size() + " satellite(s)  ·  "
+                + simulation.getBalises().size() + " balise(s)", 13, Theme.SECONDAIRE, false), BorderLayout.WEST);
+        entete.add(simulationTime, BorderLayout.EAST);
+        contenu.add(entete, BorderLayout.NORTH);
+
+        JPanel mission = new JPanel(new BorderLayout(12, 0));
+        mission.setOpaque(false);
+        scene.setBorder(Theme.carte(0));
+        mission.add(scene, BorderLayout.CENTER);
+        mission.add(inspecteur, BorderLayout.EAST);
+        contenu.add(mission, BorderLayout.CENTER);
+
+        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 9, 0));
+        controls.setBackground(Theme.PANNEAU);
+        controls.setBorder(Theme.carte(8));
         controls.add(startButton);
         controls.add(pauseButton);
         controls.add(stepButton);
-        controls.add(new JLabel("Speed"));
+        JLabel vitesse = Theme.texte("Vitesse", 13, Theme.SECONDAIRE, true);
+        controls.add(vitesse);
         JComboBox<Integer> speed = new JComboBox<>(new Integer[] {1, 2, 5, 10});
+        vitesse.setLabelFor(speed);
+        Theme.champ(speed);
+        speed.setToolTipText("Nombre de pas simulés par seconde réelle");
         speed.addActionListener(event -> animation.setSpeed((Integer) speed.getSelectedItem()));
         controls.add(speed);
-        controls.add(simulationTime);
-        add(controls, BorderLayout.SOUTH);
+        controls.add(Theme.texte("pas/s", 12, Theme.SECONDAIRE, false));
+        contenu.add(controls, BorderLayout.SOUTH);
 
         startButton.addActionListener(event -> {
             animation.start();
@@ -56,19 +81,20 @@ public final class SimulationWindow extends JFrame {
         });
         stepButton.addActionListener(event -> animation.step());
         refresh();
-        setMinimumSize(new Dimension(960, 720));
+        setMinimumSize(new Dimension(990, 650));
         pack();
         setLocationRelativeTo(null);
     }
 
     private void refresh() {
         scene.refresh();
+        inspecteur.actualiser();
         boolean running = animation.isRunning();
         startButton.setEnabled(!running);
         pauseButton.setEnabled(running);
         stepButton.setEnabled(!running);
-        simulationTime.setText((running ? "Running" : "Paused")
-                + " | Step " + simulation.getNumeroPas() + " | t = " + simulation.getNumeroPas() + " s");
+        simulationTime.setText((running ? "En cours" : "En pause")
+                + "   ·   Pas " + simulation.getNumeroPas() + "   ·   " + simulation.getNumeroPas() + " s");
     }
 
     @Override

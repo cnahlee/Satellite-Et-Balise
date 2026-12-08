@@ -6,7 +6,7 @@
 
 Le projet est une application Java 21 qui simule plusieurs balises marines et satellites, puis montre leur évolution dans une fenêtre Swing. Un scénario initial est écrit dans le code. Chaque pas représente une seconde simulée. Les balises explorent selon quatre types de déplacement, remontent quand leur mémoire est pleine ou que leur durée de collecte est atteinte, puis attendent un satellite à portée. La fenêtre affiche les positions, les états et les liaisons actives.
 
-Les capteurs de température et de salinité produisent des mesures que les balises stockent dans leur mémoire. Le transfert des mesures, le langage de commandes et la sauvegarde restent à réaliser. L'état `TRANSMISSION` correspond pour l'instant à une connexion temporisée.
+Les capteurs de température et de salinité produisent des mesures que les balises stockent dans leur mémoire. Le satellite reçoit les mesures en un lot à la fin d'une connexion réussie. Le langage de commandes et la sauvegarde restent à réaliser.
 
 ### Correspondance avec le sujet
 
@@ -15,7 +15,7 @@ Les capteurs de température et de salinité produisent des mesures que les bali
 | Plusieurs balises et satellites | Réalisé : 4 balises et 3 satellites dans l'exemple | `demo/ScenarioExemple.java` |
 | Déplacements variés | Réalisé : horizontal, vertical, stationnaire, sinusoïdal | `data/Deplacement/` |
 | Satellite fixe ou mobile, disponibilité, portée | Réalisé de façon simplifiée : projection sur un axe périodique, vitesse nulle possible, un seul lien à la fois | `data/Satellite.java`, `data/Domaine.java` |
-| Cycle collecte → remontée → attente → transmission | Collecte et remontée réalisées. La connexion au satellite est temporisée | `data/Balise.java`, `data/EtatBalise.java` |
+| Cycle collecte → remontée → attente → transmission | Cycle réalisé avec transfert en fin de connexion | `data/Balise.java`, `data/EtatBalise.java` |
 | Équipements, mesures de plusieurs natures, mémoire limitée | Réalisé pour la température et la salinité | `data/Instrument.java`, `data/Mesure.java`, `data/MemoireBalise.java` |
 | Visualisation et commandes de lecture | Réalisé : scène Swing, démarrer, pause, pas suivant, vitesse | `gui/` |
 | Création/modification par langage, représentation abstraite, analyseur/interpréteur | Non réalisé ; configuration Java dans le scénario | `demo/ScenarioExemple.java` |
@@ -35,7 +35,7 @@ javac --release 21 -encoding UTF-8 -d out/app @out/app-sources.txt
 java -cp out/app Main
 ```
 
-`Start` lance le minuteur, `Pause` l'arrête, `Next step` avance d'un pas si la simulation est en pause et `Speed` règle la vitesse d'affichage à 1, 2, 5 ou 10 pas par seconde réelle. **Un pas du modèle reste toujours égal à une seconde simulée.** Fermer la fenêtre arrête le minuteur ; aucun état n'est conservé pour le prochain lancement.
+`Démarrer` lance le minuteur, `Pause` l'arrête, `Pas suivant` avance d'un pas en pause et `Vitesse` règle la cadence à 1, 2, 5 ou 10 pas par seconde réelle. **Un pas du modèle correspond toujours à une seconde simulée.** Fermer la fenêtre arrête le minuteur. La simulation repart du scénario initial au prochain lancement.
 
 La démonstration texte, qui utilise le même modèle sans interface, se lance avec :
 
@@ -88,7 +88,7 @@ Ce découpage permet d'ajouter un type de déplacement en implémentant `Deplace
 
 Une balise commence en `COLLECTE`. Chaque pas de collecte déplace la balise, incrémente `pasCollecte` et stocke les mesures dans les places disponibles. Une mémoire pleine ou une durée de collecte atteinte déclenche `REMONTEE`. Chaque pas de remontée diminue la profondeur de `vitesseRemontee` jusqu'à 0, puis elle passe à `ATTENTE`. Une balise en attente cherche un satellite **disponible et à portée**. Une réservation place la balise en `TRANSMISSION`, sans consommer encore un pas de transmission.
 
-La portée est satisfaite si la balise est exactement à la surface et si la distance horizontale périodique est inférieure ou égale à `portee`. Un satellite est disponible quand `baliseConnectee == null`. Une balise connectée garde aussi une référence vers ce satellite. Ces références réciproques représentent une connexion exclusive. Si le satellite sort de portée, la balise libère la connexion, revient à `ATTENTE` et son compteur de transmission repartira de zéro à la prochaine réservation. Si la connexion tient pendant `dureeTransmission` pas, la balise libère le satellite et revient à `COLLECTE` depuis sa position de surface. Aucun objet de mesure n'est transmis ou supprimé : seule la durée est simulée.
+La portée est satisfaite si la balise est exactement à la surface et si la distance horizontale périodique est inférieure ou égale à `portee`. Un satellite est disponible quand `baliseConnectee == null`. Une balise connectée garde aussi une référence vers ce satellite. Ces références réciproques représentent une connexion exclusive. Si le satellite sort de portée, la balise libère la connexion, revient à `ATTENTE` et son compteur de transmission repartira de zéro à la prochaine réservation. Si la connexion tient pendant `dureeTransmission` pas, le satellite archive le lot avec l'identifiant de la balise source. La balise vide alors sa mémoire, libère le satellite et revient à `COLLECTE` depuis sa position de surface.
 
 #### Diagramme UML de classes — code existant, simplifié
 
@@ -174,7 +174,7 @@ stateDiagram-v2
     REMONTEE --> ATTENTE: profondeur = 0
     ATTENTE --> TRANSMISSION: satellite disponible et à portée
     TRANSMISSION --> ATTENTE: portée perdue / libérer, compteur = 0
-    TRANSMISSION --> COLLECTE: durée atteinte / libérer, compteurs réinitialisés
+    TRANSMISSION --> COLLECTE: durée atteinte / transférer, vider, libérer
 ```
 
 La saturation déclenche la remontée dès le pas où la dernière place est occupée.
@@ -201,17 +201,21 @@ sequenceDiagram
         S->>B: avancer(domaine)
         B->>Sat: estAPortee(position, domaine)
     end
+    B->>Sat: recevoir(B, mesures)
+    B->>B: vider la mémoire
     B->>Sat: liberer(B)
     Note over B,Sat: références effacées, retour à COLLECTE
 ```
 
-Si la portée est perdue dans la boucle, la libération mène à `ATTENTE`. Il n'existe pas d'appel de transfert de données dans cette séquence.
+Si la portée est perdue dans la boucle, la balise libère le satellite et revient à `ATTENTE` avec toutes ses mesures.
 
 ## 4. Visualisation et relation avec le modèle
 
 `Main` transmet la **même instance** de `Simulation` à `SimulationWindow`, `SimulationAnimation` et `SimulationPanel`. La fenêtre contient les contrôles. `SimulationAnimation` utilise un `javax.swing.Timer` : à chaque événement, elle appelle `simulation.avancer()` puis demande un rafraîchissement. Les événements Swing et les mises à jour du modèle se font sur le thread d'interface. `SimulationPanel` lit les entités existantes et transforme leurs coordonnées en pixels ; il ne décide ni de leurs mouvements ni des connexions.
 
 En haut, les satellites sont dessinés sur des ellipses schématiques dont la taille aide à distinguer les marqueurs. En bas, les balises sont placées selon `x` et la profondeur. Les couleurs indiquent l'état des balises et la disponibilité des satellites. La ligne pointillée montre la connexion active. La vue affiche aussi les identifiants et les positions. La démonstration console affiche les mesures et l'occupation des mémoires. Les marqueurs graphiques sont créés au démarrage pour les entités initiales.
+
+L'inspecteur `BaliseInspector` affiche l'état, la position, les instruments, l'occupation de la mémoire et les mesures de la balise sélectionnée. L'utilisateur la choisit dans la liste ou clique sur son marqueur. L'inspecteur lit le même modèle que la scène à chaque rafraîchissement. Les mesures les plus récentes apparaissent en haut du tableau. L'inspecteur affiche la progression de la connexion, puis le dernier lot remis au satellite. La barre retombe à zéro dès que le lot est archivé.
 
 **Justification :** garder les règles dans `data/` et la conversion graphique dans `gui/` permet d'utiliser le même modèle dans la fenêtre et dans la démonstration console. Cela évite de dupliquer l'état des balises dans l'interface. La limite actuelle est un couplage direct de la vue aux objets du modèle et une mise à jour sur le thread Swing ; si les calculs deviennent longs, il faudra prévoir une exécution hors interface et des instantanés cohérents pour l'affichage.
 
@@ -231,7 +235,7 @@ Les valeurs sont déterministes pour faciliter la démonstration et la vérifica
 
 Dans la démonstration, `BAL-H` embarque les deux capteurs et sa mémoire de 11 places se remplit au pas 6. `BAL-V` embarque un capteur de température et commence sa remontée après 6 pas sur le critère de durée, avec 6 mesures pour 12 places.
 
-Une connexion terminée libère le satellite et conserve toutes les mesures à bord. Si la mémoire est toujours pleine au retour en `COLLECTE`, le pas suivant redéclenche `REMONTEE` avant tout mouvement d'exploration ou nouvelle lecture. Le transfert des mesures reste à réaliser.
+À la fin d'une connexion réussie, `Satellite` stocke une copie immuable du lot et la balise vide sa mémoire. Une perte de portée laisse la mémoire intacte pour la prochaine tentative.
 
 ## 6. Langage de commandes — représentation et syntaxe proposées
 
@@ -311,7 +315,7 @@ Une solution possible est un **instantané de version définie** (par exemple JS
 - version du format, dimensions du domaine et `numeroPas` ;
 - pour chaque satellite : identifiant, position, vitesse, portée et identifiant de sa balise connectée, s'il y en a une ;
 - pour chaque balise : identifiant, position, état, stratégie et paramètres, origine d'exploration, `pasExploration`, `pasCollecte`, `pasTransmission`, durées, vitesse de remontée et identifiant du satellite connecté ;
-- inventaire et configuration des instruments, capacité et contenu exact de la mémoire, puis archives satellites lorsque le transfert sera disponible ;
+- inventaire et configuration des instruments, capacité et contenu exact de la mémoire, archives des satellites et bilan du dernier transfert de chaque balise ;
 - si le langage ou la vue les ajoute : paramètres d'affichage et autres configurations nécessaires à la reprise.
 
 `pasExploration` et `origineExploration` sont nécessaires pour reprendre une trajectoire sinusoidale à la bonne phase. Les identifiants de connexion sont nécessaires pour retrouver qui occupe quel satellite. Le fichier ne doit pas contenir deux copies indépendantes des objets liés : après lecture, on crée d'abord tous les objets, puis on résout les identifiants pour reconstruire les références réciproques. On valide alors les invariants : une seule balise par satellite, connexion symétrique, état `TRANSMISSION` pour une balise connectée, positions et compteurs valides. Une version de format facilite les évolutions futures.
@@ -337,10 +341,9 @@ Une vérification Java séparée a confirmé les deux types de mesures, leurs m�
 
 ## 9. Ordre conseillé pour terminer le sujet
 
-1. Transférer les mesures au satellite et tester leur conservation en cas de perte de portée.
-2. Adapter `Simulation` et `SimulationPanel` à l'ajout et au retrait d'entités, puis afficher les équipements et un indicateur de volume de données transmis.
-3. Stabiliser l'AST et les trois programmes d'exemple ; écrire la grammaire, l'analyseur, la validation et l'interpréteur. Vérifier les exemples de bout en bout.
-4. Ajouter un instantané complet et sa restauration, avec reconstruction des connexions par identifiants, puis démontrer l'arrêt et le redémarrage dans deux processus distincts.
-5. Mettre à jour ces diagrammes et cette documentation selon le code réellement livré, puis exécuter tous les tests.
+1. Adapter `Simulation` et `SimulationPanel` à l'ajout et au retrait d'entités.
+2. Stabiliser l'AST et les trois programmes d'exemple ; écrire la grammaire, l'analyseur, la validation et l'interpréteur. Vérifier les exemples de bout en bout.
+3. Ajouter un instantané complet et sa restauration, avec reconstruction des connexions par identifiants, puis démontrer l'arrêt et le redémarrage dans deux processus distincts.
+4. Mettre à jour ces diagrammes et cette documentation selon le code réellement livré, puis exécuter tous les tests.
 
 Cette progression commence par les données que le langage doit configurer et que la sauvegarde doit conserver. Elle évite de définir un format de fichier ou des commandes autour d'un modèle encore incomplet.

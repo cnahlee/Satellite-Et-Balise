@@ -23,4 +23,6 @@ public final class MemoireBalise {
         if (estPleine()) throw new IllegalStateException("La mémoire est pleine");
         mesures.add(Objects.requireNonNull(mesure, "mesure"));
     }
+
+    void vider() { mesures.clear(); }
 }
